@@ -43,6 +43,14 @@ ascii_logo = r"""
 BROWSER_EXTRACTORS = [
     "chrome",
     "firefox",
+    "chromium",
+    "opera_gx",
+    "arc",
+    "librewolf",
+    "brave",
+    "opera",
+    "vivaldi",
+    "edge",
 ]
 
 
@@ -175,7 +183,7 @@ def run():
             urls = [b.strip() for b in bookurl.split(",")]
             main(urls, ya_client)
         elif action == "Search":
-            s_query = questionary.text("Search by title:").ask()
+            s_query = questionary.text("Search by title or author:").ask()
             data = search_book(s_query, ya_client)
             items = list(data.items())
             if not items:
