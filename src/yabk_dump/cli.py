@@ -29,7 +29,7 @@ handler = logging.StreamHandler()
 formatter = ColoramaFormatter("%(levelname)s %(message)s")
 handler.setFormatter(formatter)
 logger.addHandler(handler)
-logger.setLevel(logging.INFO)
+logger.setLevel(logging.DEBUG)
 
 
 ascii_logo = r"""
@@ -240,7 +240,9 @@ def cli():
     if args.url:
         outdir = args.dir or str(Path.home() / "Downloads" / "yandex_books")
         client = BookClient(output_dir=outdir, cookies=get_cookies())
-        book = client.get_book(book_id=get_id_from_url(args.url))
+        bookid = get_id_from_url(args.url)
+        book = client.get_book(book_id=bookid)
+        logger.info(f"Download tast started! Book_id: {bookid}. Params: delete_css -> {args.delete_css}, package as epub -> {args.epub}, clean source files after downloading -> {args.delete_downloaded}")
 
         book.run()
         if args.delete_css:
@@ -249,6 +251,8 @@ def cli():
             book.build_epub()
         if args.delete_downloaded:
             book.cleanup()
+
+        logger.info(f"All done! Book path: {outdir}/{bookid}")
     else:
         run()
 
