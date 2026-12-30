@@ -41,4 +41,4 @@ module-name = "yabk_dump"
 module-root = "src"
 
 [project.scripts]
-yabk-dump = "yabk_dump.cli:run"
+yabk-dump = "yabk_dump.cli:cli"

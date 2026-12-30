@@ -1,3 +1,4 @@
+import argparse
 import logging
 import os
 import sys
@@ -88,7 +89,7 @@ def get_cookies():
 def get_id_from_url(url: str) -> str | None:
     if not url:
         return None
-    return urlparse(url).path.rstrip("/").split("/")[-1] or None
+    return urlparse(url).path.rstrip("/").split("/")[-1].split("-")[-1] or None
 
 
 def main(bookurl: list[str], yclient: YandexBookClient) -> None:
@@ -219,5 +220,38 @@ def run():
         logger.exception("Unhandled error")
 
 
+def cli():
+    parser = argparse.ArgumentParser(description="yabk-dump args")
+    parser.add_argument("-u", "--url", help="URL of book")
+    parser.add_argument("-d", "--dir", help="Outdir path")
+    parser.add_argument(
+        "-dcss", "--delete_css", action="store_true", help="Delete css styles"
+    )
+    parser.add_argument("-e", "--epub", action="store_true", help="Package as epub")
+    parser.add_argument(
+        "-dd",
+        "--delete_downloaded",
+        action="store_true",
+        help="Delete source files after packaging",
+    )
+    parser.add_argument("-v", "--version", action="version", version="%(prog)s 1.0.0")
+
+    args = parser.parse_args()
+    if args.url:
+        outdir = args.dir or str(Path.home() / "Downloads" / "yandex_books")
+        client = BookClient(output_dir=outdir, cookies=get_cookies())
+        book = client.get_book(book_id=get_id_from_url(args.url))
+
+        book.run()
+        if args.delete_css:
+            book.clear_styles()
+        if args.epub:
+            book.build_epub()
+        if args.delete_downloaded:
+            book.cleanup()
+    else:
+        run()
+
+
 if __name__ == "__main__":
-    run()
+    cli()
