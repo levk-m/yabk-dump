@@ -2,9 +2,9 @@ import argparse
 import logging
 import os
 import sys
+from importlib.metadata import version
 from pathlib import Path
 from urllib.parse import urlparse
-from importlib.metadata import version
 
 import questionary
 import rookiepy
@@ -71,7 +71,7 @@ def get_cookies():
                         session_id = cc["value"]
                         break
             except Exception:  # noqa: BLE001
-                pass
+                ...
             if session_id:
                 break
             logger.info(
@@ -235,15 +235,21 @@ def cli():
         action="store_true",
         help="Delete source files after packaging",
     )
-    parser.add_argument("-v", "--version", action="version", version=f"%(prog)s {version('yabk-dump')}")
+    parser.add_argument(
+        "-v", "--version", action="version", version=f"%(prog)s {version('yabk-dump')}"
+    )
 
     args = parser.parse_args()
     if args.url:
         outdir = args.dir or str(Path.home() / "Downloads" / "yandex_books")
         client = BookClient(output_dir=outdir, cookies=get_cookies())
         bookid = get_id_from_url(args.url)
+        if bookid is None:
+            raise ValueError("book_id is required")
         book = client.get_book(book_id=bookid)
-        logger.info(f"The download has started! Book_id: {bookid}. Params: delete_css -> {args.delete_css}, package as epub -> {args.epub}, clean source files after downloading -> {args.delete_downloaded}")
+        logger.info(
+            f"The download has started! Book_id: {bookid}. Params: delete_css -> {args.delete_css}, package as epub -> {args.epub}, clean source files after downloading -> {args.delete_downloaded}"
+        )
 
         book.run()
         if args.delete_css:
