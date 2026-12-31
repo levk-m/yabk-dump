@@ -4,6 +4,7 @@ import os
 import sys
 from pathlib import Path
 from urllib.parse import urlparse
+from importlib.metadata import version
 
 import questionary
 import rookiepy
@@ -70,7 +71,7 @@ def get_cookies():
                         session_id = cc["value"]
                         break
             except Exception:  # noqa: BLE001
-                ...
+                pass
             if session_id:
                 break
             logger.info(
@@ -179,7 +180,7 @@ def run():
         ).ask()
         if action == "Download":
             bookurl = questionary.text(
-                "Enter book URL(s) separated by commas\n(e.g. https://books.yandex.ru/book/KFHDG3bp/)"
+                "Enter book URL(s) separated by commas\n(e.g. https://books.yandex.ru/books/uravnenie-boga-v-poiskah-teorii-vsego-g4hfD5FL)"
             ).ask()
             urls = [b.strip() for b in bookurl.split(",")]
             main(urls, ya_client)
@@ -234,7 +235,7 @@ def cli():
         action="store_true",
         help="Delete source files after packaging",
     )
-    parser.add_argument("-v", "--version", action="version", version="%(prog)s 1.0.0")
+    parser.add_argument("-v", "--version", action="version", version=f"%(prog)s {version('yabk-dump')}")
 
     args = parser.parse_args()
     if args.url:
@@ -242,7 +243,7 @@ def cli():
         client = BookClient(output_dir=outdir, cookies=get_cookies())
         bookid = get_id_from_url(args.url)
         book = client.get_book(book_id=bookid)
-        logger.info(f"Download tast started! Book_id: {bookid}. Params: delete_css -> {args.delete_css}, package as epub -> {args.epub}, clean source files after downloading -> {args.delete_downloaded}")
+        logger.info(f"The download has started! Book_id: {bookid}. Params: delete_css -> {args.delete_css}, package as epub -> {args.epub}, clean source files after downloading -> {args.delete_downloaded}")
 
         book.run()
         if args.delete_css:

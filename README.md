@@ -1,26 +1,10 @@
-<div align="center">
-
-```
-
-                __    __             __                    
-   __  ______ _/ /_  / /__      ____/ /_  ______ ___  ____ 
-  / / / / __ `/ __ \/ //_/_____/ __  / / / / __ `__ \/ __ \
- / /_/ / /_/ / /_/ / ,< /_____/ /_/ / /_/ / / / / / / / /_/ /
- \__, /\__,_/_.___/_/|_|      \__,_/\__,_/_/ /_/ /_/ .___/ 
-/____/                                            /_/      
-```
-
-</div>
-
 [![codecov](https://codecov.io/gh/levk-m/yabk-dump/branch/main/graph/badge.svg)](https://codecov.io/gh/levk-m/yabk-dump)
-[![Tests](https://img.shields.io/github/actions/workflow/status/levk-m/yabk-dump/test.yml?branch=main&label=tests)](https://github.com/levk-m/yabk-dump/actions)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/levk-m/yabk-dump/blob/main/LICENSE)
 
 Look up info or download books from [books.yandex.ru](https://books.yandex.ru) — no account needed for metadata, Yandex Plus to download.
 
 Compatible with macOS and Linux. On Windows, use [WSL](https://learn.microsoft.com/en-us/windows/wsl/install).
 
-## Quick start
+## install
 
 ```bash
 uv tool install yabk-dump
@@ -65,14 +49,21 @@ You can also export it as an environment variable to skip the prompt entirely:
 export SESSION_ID="your-session-id-here"
 yabk-dump
 ```
-
-## Building from source
-
+### also you can use cli args:
 ```bash
-git clone https://github.com/levkovichm/yabk-dump
-cd yabk-dump
-uv sync
-uv run yabk-dump
+usage: yabk-dump [-h] [-u URL] [-d DIR] [-dcss] [-e] [-dd] [-v]
+
+yabk-dump args
+
+options:
+  -h, --help            show this help message and exit
+  -u URL, --url URL     URL of book
+  -d DIR, --dir DIR     Outdir path
+  -dcss, --delete_css   Delete css styles
+  -e, --epub            Package as epub
+  -dd, --delete_downloaded
+                        Delete source files after packaging
+  -v, --version         show program's version number and exit
 ```
 
 ## Why strip CSS?
