@@ -147,8 +147,7 @@ def main(bookurl: list[str], yclient: YandexBookClient) -> None:
             try:
                 client = BookClient(output_dir=outdir, cookies=_cookies)
                 book = client.get_book(book_id=bookid)
-                if download_q == "yes":
-                    book.run()
+                book.run()
                 if del_css == "Yes":
                     book.clear_styles()
                 if make_epub == "Yes":

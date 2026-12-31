@@ -1,4 +1,7 @@
 import logging
+import runpy
+import sys
+from importlib.metadata import version
 from unittest.mock import MagicMock, call
 
 import pytest
@@ -236,6 +239,61 @@ class TestMain:
         ]
         assert book.run.call_count == 2
 
+    def test_default_outdir_used_when_empty(self, tmp_path, monkeypatch):
+        _patch_questionary(monkeypatch, ["No", "No", "No", "yes"], [""])
+        monkeypatch.setattr(cli.Path, "home", lambda: tmp_path)
+        monkeypatch.setattr(cli, "get_cookies", lambda: {"Session_id": "sess"})
+        monkeypatch.setattr(
+            cli, "get_book_info", MagicMock(return_value=self._book_info())
+        )
+        book_client = MagicMock()
+        book_client.get_book.return_value = MagicMock()
+        monkeypatch.setattr(cli, "BookClient", MagicMock(return_value=book_client))
+
+        cli.main(["https://books.yandex.ru/book/ABC/"], None)
+
+        expected = str(tmp_path / "Downloads" / "yandex_books")
+        cli.BookClient.assert_called_once_with(
+            output_dir=expected, cookies={"Session_id": "sess"}
+        )
+        assert (tmp_path / "Downloads" / "yandex_books").is_dir()
+
+    def test_book_info_error_logged_and_stops(self, tmp_path, monkeypatch, caplog):
+        _, _ = self._default_patches(monkeypatch, tmp_path / "out", ["No", "No", "No"])
+        monkeypatch.setattr(
+            cli, "get_book_info", MagicMock(side_effect=RuntimeError("boom"))
+        )
+        with caplog.at_level(logging.ERROR, logger="yabk_dump.cli"):
+            cli.main(
+                [
+                    "https://books.yandex.ru/book/ABC/",
+                    "https://books.yandex.ru/book/DEF/",
+                ],
+                None,
+            )
+        assert "Error while getting book metadata" in caplog.text
+        cli.get_book_info.assert_called_once_with(None, "ABC")
+        cli.BookClient.assert_not_called()
+
+    def test_book_processing_error_logged_and_continues(
+        self, tmp_path, monkeypatch, caplog
+    ):
+        book_client, _ = self._default_patches(
+            monkeypatch, tmp_path / "out", ["No", "No", "No", "yes", "yes"]
+        )
+        book_client.get_book.side_effect = RuntimeError("boom")
+        with caplog.at_level(logging.ERROR, logger="yabk_dump.cli"):
+            cli.main(
+                [
+                    "https://books.yandex.ru/book/ABC/",
+                    "https://books.yandex.ru/book/DEF/",
+                ],
+                None,
+            )
+        assert "Failed to process book ABC" in caplog.text
+        assert "Failed to process book DEF" in caplog.text
+        assert "Book(s) successfully downloaded!" not in caplog.text
+
 
 class TestRun:
     def test_search_not_found_exits(self, monkeypatch, capsys):
@@ -316,3 +374,113 @@ class TestRun:
         with caplog.at_level(logging.INFO, logger="yabk_dump.cli"):
             cli.run()
         assert "Cancelled." in caplog.text
+
+    def test_unknown_action_does_nothing(self, monkeypatch):
+        _patch_run_setup(monkeypatch, [None], [])
+        main_mock = MagicMock()
+        monkeypatch.setattr(cli, "main", main_mock)
+        cli.run()
+        main_mock.assert_not_called()
+
+    def test_unauthorized_error_logged(self, monkeypatch, caplog):
+        monkeypatch.setattr(
+            cli,
+            "YandexBookClient",
+            MagicMock(side_effect=cli.UnauthorizedError("expired")),
+        )
+        with caplog.at_level(logging.ERROR, logger="yabk_dump.cli"):
+            cli.run()
+        assert "Session_id cookie is invalid or expired." in caplog.text
+
+    def test_unhandled_error_logged(self, monkeypatch, caplog):
+        monkeypatch.setattr(
+            cli,
+            "YandexBookClient",
+            MagicMock(side_effect=RuntimeError("boom")),
+        )
+        with caplog.at_level(logging.ERROR, logger="yabk_dump.cli"):
+            cli.run()
+        assert "Unhandled error" in caplog.text
+        assert "RuntimeError: boom" in caplog.text
+
+
+class TestCli:
+    def _patch_download(self, monkeypatch):
+        monkeypatch.setattr(cli, "get_cookies", lambda: {"Session_id": "sess"})
+        book = MagicMock()
+        client = MagicMock()
+        client.get_book.return_value = book
+        client_cls = MagicMock(return_value=client)
+        monkeypatch.setattr(cli, "BookClient", client_cls)
+        return client, book
+
+    def test_url_with_all_flags(self, tmp_path, monkeypatch, caplog):
+        client, book = self._patch_download(monkeypatch)
+        outdir = tmp_path / "out"
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "yabk-dump",
+                "-u",
+                "https://books.yandex.ru/book/ABC/",
+                "-d",
+                str(outdir),
+                "-dcss",
+                "-e",
+                "-dd",
+            ],
+        )
+        with caplog.at_level(logging.INFO, logger="yabk_dump.cli"):
+            cli.cli()
+        cli.BookClient.assert_called_once_with(
+            output_dir=str(outdir), cookies={"Session_id": "sess"}
+        )
+        client.get_book.assert_called_once_with(book_id="ABC")
+        book.run.assert_called_once()
+        book.clear_styles.assert_called_once()
+        book.build_epub.assert_called_once()
+        book.cleanup.assert_called_once()
+        assert "The download has started! Book_id: ABC." in caplog.text
+        assert f"All done! Book path: {outdir}/ABC" in caplog.text
+
+    def test_url_without_flags_uses_default_dir(self, tmp_path, monkeypatch):
+        client, book = self._patch_download(monkeypatch)
+        monkeypatch.setattr(cli.Path, "home", lambda: tmp_path)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["yabk-dump", "--url", "https://books.yandex.ru/book/ABC/"],
+        )
+        cli.cli()
+        expected = str(tmp_path / "Downloads" / "yandex_books")
+        cli.BookClient.assert_called_once_with(
+            output_dir=expected, cookies={"Session_id": "sess"}
+        )
+        client.get_book.assert_called_once_with(book_id="ABC")
+        book.run.assert_called_once()
+        book.clear_styles.assert_not_called()
+        book.build_epub.assert_not_called()
+        book.cleanup.assert_not_called()
+
+    def test_url_without_book_id_raises(self, monkeypatch):
+        self._patch_download(monkeypatch)
+        monkeypatch.setattr(
+            sys, "argv", ["yabk-dump", "-u", "https://books.yandex.ru/"]
+        )
+        with pytest.raises(ValueError, match="book_id is required"):
+            cli.cli()
+
+    def test_no_url_runs_interactive(self, monkeypatch):
+        monkeypatch.setattr(sys, "argv", ["yabk-dump"])
+        run_mock = MagicMock()
+        monkeypatch.setattr(cli, "run", run_mock)
+        cli.cli()
+        run_mock.assert_called_once()
+
+    def test_module_main_guard(self, monkeypatch, capsys):
+        monkeypatch.setattr(sys, "argv", ["yabk-dump", "--version"])
+        with pytest.raises(SystemExit) as exc:
+            runpy.run_path(cli.__file__, run_name="__main__")
+        assert exc.value.code == 0
+        assert capsys.readouterr().out.strip().endswith(version("yabk-dump"))
