@@ -1,8 +1,10 @@
+import argparse
 import logging
 import os
 import sys
 from pathlib import Path
 from urllib.parse import urlparse
+from importlib.metadata import version
 
 import questionary
 import rookiepy
@@ -28,7 +30,7 @@ handler = logging.StreamHandler()
 formatter = ColoramaFormatter("%(levelname)s %(message)s")
 handler.setFormatter(formatter)
 logger.addHandler(handler)
-logger.setLevel(logging.INFO)
+logger.setLevel(logging.DEBUG)
 
 
 ascii_logo = r"""
@@ -69,7 +71,7 @@ def get_cookies():
                         session_id = cc["value"]
                         break
             except Exception:  # noqa: BLE001
-                ...
+                pass
             if session_id:
                 break
             logger.info(
@@ -88,7 +90,7 @@ def get_cookies():
 def get_id_from_url(url: str) -> str | None:
     if not url:
         return None
-    return urlparse(url).path.rstrip("/").split("/")[-1] or None
+    return urlparse(url).path.rstrip("/").split("/")[-1].split("-")[-1] or None
 
 
 def main(bookurl: list[str], yclient: YandexBookClient) -> None:
@@ -178,7 +180,7 @@ def run():
         ).ask()
         if action == "Download":
             bookurl = questionary.text(
-                "Enter book URL(s) separated by commas\n(e.g. https://books.yandex.ru/book/KFHDG3bp/)"
+                "Enter book URL(s) separated by commas\n(e.g. https://books.yandex.ru/books/uravnenie-boga-v-poiskah-teorii-vsego-g4hfD5FL)"
             ).ask()
             urls = [b.strip() for b in bookurl.split(",")]
             main(urls, ya_client)
@@ -219,5 +221,42 @@ def run():
         logger.exception("Unhandled error")
 
 
+def cli():
+    parser = argparse.ArgumentParser(description="yabk-dump args")
+    parser.add_argument("-u", "--url", help="URL of book")
+    parser.add_argument("-d", "--dir", help="Outdir path")
+    parser.add_argument(
+        "-dcss", "--delete_css", action="store_true", help="Delete css styles"
+    )
+    parser.add_argument("-e", "--epub", action="store_true", help="Package as epub")
+    parser.add_argument(
+        "-dd",
+        "--delete_downloaded",
+        action="store_true",
+        help="Delete source files after packaging",
+    )
+    parser.add_argument("-v", "--version", action="version", version=f"%(prog)s {version('yabk-dump')}")
+
+    args = parser.parse_args()
+    if args.url:
+        outdir = args.dir or str(Path.home() / "Downloads" / "yandex_books")
+        client = BookClient(output_dir=outdir, cookies=get_cookies())
+        bookid = get_id_from_url(args.url)
+        book = client.get_book(book_id=bookid)
+        logger.info(f"The download has started! Book_id: {bookid}. Params: delete_css -> {args.delete_css}, package as epub -> {args.epub}, clean source files after downloading -> {args.delete_downloaded}")
+
+        book.run()
+        if args.delete_css:
+            book.clear_styles()
+        if args.epub:
+            book.build_epub()
+        if args.delete_downloaded:
+            book.cleanup()
+
+        logger.info(f"All done! Book path: {outdir}/{bookid}")
+    else:
+        run()
+
+
 if __name__ == "__main__":
-    run()
+    cli()
